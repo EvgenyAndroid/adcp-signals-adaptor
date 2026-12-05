@@ -28,20 +28,30 @@ export function servesAdcp32(env?: { SERVE_ADCP_3_2?: string }): boolean {
   return env?.SERVE_ADCP_3_2 === "true";
 }
 
+/** AdCP 3.3 is served only when SERVE_ADCP_3_3 is exactly "true" AND 3.2 is
+ *  served (3.3 keeps the 3.2 behaviour: seed_account, the 3.2 request-signing
+ *  profile, error.recovery). Anything else is today's agent. */
+export function servesAdcp33(env?: { SERVE_ADCP_3_2?: string; SERVE_ADCP_3_3?: string }): boolean {
+  return servesAdcp32(env) && env?.SERVE_ADCP_3_3 === "true";
+}
+
 /** Release-precision versions advertised (adcp.supported_versions) and accepted as pins. */
-export function supportedReleaseVersions(env?: { SERVE_ADCP_3_2?: string }): string[] {
+export function supportedReleaseVersions(env?: { SERVE_ADCP_3_2?: string; SERVE_ADCP_3_3?: string }): string[] {
+  if (servesAdcp33(env)) return ["3.0", "3.1", "3.2", "3.3"];
   return servesAdcp32(env) ? ["3.0", "3.1", "3.2"] : ["3.0", "3.1"];
 }
 
-/** The release served when the caller pins none: the highest supported. */
-export function defaultServedVersion(env?: { SERVE_ADCP_3_2?: string }): string {
+/** The release served when the caller sends neither adcp_version nor
+ *  adcp_major_version: the highest supported. */
+export function defaultServedVersion(env?: { SERVE_ADCP_3_2?: string; SERVE_ADCP_3_3?: string }): string {
+  if (servesAdcp33(env)) return "3.3";
   return servesAdcp32(env) ? "3.2" : ADCP_WIRE_PIN;
 }
 
 /** The release line that UI copy names (the demo page, /privacy): the
  *  release served by default ("3.2 GA") with SERVE_ADCP_3_2 ON, else
  *  ADCP_MAJOR_LINE. Not the schema corpus. */
-export function servedReleaseLine(env?: { SERVE_ADCP_3_2?: string }): string {
+export function servedReleaseLine(env?: { SERVE_ADCP_3_2?: string; SERVE_ADCP_3_3?: string }): string {
   return servesAdcp32(env) ? `${defaultServedVersion(env)} GA` : ADCP_MAJOR_LINE;
 }
 

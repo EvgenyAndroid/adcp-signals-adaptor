@@ -57,12 +57,13 @@ import { logCall as d1LogCall, cleanup as d1Cleanup, shouldRunCleanup } from "..
 import { operatorIdFromRequest } from "../utils/operatorId";
 import { checkRequestSignature, carriesWebhookAuthentication, signerOperatorId, type SignatureCheck } from "../domain/requestSigning";
 import { D1ReplayStore } from "../storage/replayRepo";
-import { ADCP_WIRE_PIN, servesAdcp32, supportedReleaseVersions, defaultServedVersion } from "../constants/specVersion";
+import { ADCP_WIRE_PIN, servesAdcp32, servesAdcp33, supportedReleaseVersions, defaultServedVersion } from "../constants/specVersion";
 import {
     handleComplyTestController,
     checkAndConsumeGetSignalsArm,
     getComplianceTask,
     listComplianceTasks,
+    isSeededAccount,
 } from "../domain/complianceController";
 
 // ── JSON-RPC 2.0 types ────────────────────────────────────────────────────────
@@ -736,6 +737,11 @@ const ADCP_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(-[a-zA-Z0-9](?:[a-zA-Z
  *     major, is refused.
  * get_adcp_capabilities is never refused (the recovery carve-out above): it
  * echoes the resolved release when there is one, else the default.
+ *
+ * SERVE_ADCP_3_3 ON (with 3.2 on): the same rules with 3.3 supported and the
+ * default, except that a major-only request (adcp_major_version, no
+ * adcp_version) is served the oldest supported release, 3.0 (3.3,
+ * DR-0034). A request carrying neither field still gets the default.
  */
 function resolveServedVersion(env: Env, toolName: string, args: Record<string, unknown>): string {
     if (!servesAdcp32(env)) {
@@ -743,7 +749,7 @@ function resolveServedVersion(env: Env, toolName: string, args: Record<string, u
         return ADCP_WIRE_PIN;
     }
     const supported = supportedReleaseVersions(env);
-    const outcome = resolvePin(args, supported, defaultServedVersion(env));
+    const outcome = resolvePin(args, supported, defaultServedVersion(env), servesAdcp33(env));
     if (typeof outcome === "string") return outcome;
     if (toolName === "get_adcp_capabilities") return defaultServedVersion(env);
     throw new McpToolError(
@@ -753,7 +759,7 @@ function resolveServedVersion(env: Env, toolName: string, args: Record<string, u
 }
 
 /** The flag-ON pin rules above: the release to serve, or why the pin is refused. */
-function resolvePin(args: Record<string, unknown>, supported: string[], fallback: string): string | { refused: string } {
+function resolvePin(args: Record<string, unknown>, supported: string[], fallback: string, oldestForMajorOnly: boolean): string | { refused: string } {
     let major: number | undefined;
     const v = args["adcp_major_version"];
     if (v !== undefined && v !== null) {
@@ -762,7 +768,14 @@ function resolvePin(args: Record<string, unknown>, supported: string[], fallback
         major = num;
     }
     const rel = args["adcp_version"];
-    if (rel === undefined || rel === null || rel === "") return fallback;
+    if (rel === undefined || rel === null || rel === "") {
+        // AdCP 3.3 (DR-0034), SERVE_ADCP_3_3 ON only: a major-only request is
+        // served the OLDEST supported release in that major (3.0).
+        if (oldestForMajorOnly && major !== undefined) {
+            return supported.find((r) => Number(r.split(".")[0]) === major) ?? fallback;
+        }
+        return fallback;
+    }
     const m = typeof rel === "string" ? ADCP_VERSION_PATTERN.exec(rel) : null;
     if (!m) {
         return { refused: typeof rel === "string"
@@ -965,6 +978,7 @@ async function callGetCapabilities(
             ? { WEBHOOK_SIGNING_PRIVATE_JWK: env.WEBHOOK_SIGNING_PRIVATE_JWK }
             : {}),
         ...(env.SERVE_ADCP_3_2 !== undefined ? { SERVE_ADCP_3_2: env.SERVE_ADCP_3_2 } : {}),
+        ...(env.SERVE_ADCP_3_3 !== undefined ? { SERVE_ADCP_3_3: env.SERVE_ADCP_3_3 } : {}),
     });
 
     // Echo back the request's context block. Capability-discovery storyboards
@@ -972,15 +986,38 @@ async function callGetCapabilities(
     // /schemas/core/context.json, context is opaque — we don't parse it, we
     // copy it through unchanged.
     const ctx = args["context"];
+    const served30 = servesAdcp33(env) && served === "3.0" ? asServedAt30(caps) : caps;
     const payload = ctx && typeof ctx === "object" && !Array.isArray(ctx)
-        ? { ...caps, context: ctx as Record<string, unknown> }
-        : caps;
+        ? { ...served30, context: ctx as Record<string, unknown> }
+        : served30;
 
     // MCP transport binding (adcp#3999): envelope fields flat-merged into
     // structuredContent. Capability discovery is fully synchronous → completed.
     const response = withMcpEnvelope({ status: "completed" }, payload as Record<string, unknown>, served);
 
     return toolResultJson(response);
+}
+
+/** compliance_testing.scenarios values the 3.0 get-adcp-capabilities-response schema allows (3.0.25). */
+const ADCP_3_0_SCENARIOS = new Set([
+    "force_creative_status", "force_account_status", "force_media_buy_status",
+    "force_session_status", "simulate_delivery", "simulate_budget_spend",
+]);
+
+/**
+ * AdCP 3.3 (DR-0024, "Serving an older pin"), SERVE_ADCP_3_3 ON only: a
+ * response echoing 3.0 must validate against the 3.0 schema, whose
+ * compliance_testing.scenarios enum has none of the signals controller
+ * scenarios. Keep only the values it allows; the block requires at least one,
+ * so with none left it is omitted ("omit the block entirely"). Everything else
+ * is returned as built.
+ */
+function asServedAt30<T extends { compliance_testing?: unknown }>(caps: T): T {
+    const ct = caps.compliance_testing as { scenarios?: unknown } | undefined;
+    if (!ct || !Array.isArray(ct.scenarios)) return caps;
+    const scenarios = ct.scenarios.filter((s) => typeof s === "string" && ADCP_3_0_SCENARIOS.has(s));
+    const { compliance_testing: _dropped, ...rest } = caps;
+    return (scenarios.length > 0 ? { ...rest, compliance_testing: { ...ct, scenarios } } : rest) as T;
 }
 
 // AdCP 3.1 exact lookup — extract the requested signal-id strings from
@@ -1033,6 +1070,29 @@ async function callGetSignals(
     served: string,
 ): Promise<unknown> {
     const _t0_get_signals = Date.now();
+
+    // AdCP 3.3 ("Discovery tasks never provision an account"), SERVE_ADCP_3_3
+    // ON and served at 3.3 only: an account reference that does not resolve is
+    // ACCOUNT_NOT_FOUND, not dropped in favour of public results. This agent
+    // has no account store and no sync_accounts, so an account_id resolves only
+    // to a fixture this caller seeded with comply_test_controller seed_account.
+    // A natural-key reference (brand + operator) keeps today's answer: a seller
+    // without sync_accounts MAY answer discovery for a natural key as if the
+    // account existed, and every 3.3.0 signals storyboard sends one.
+    if (servesAdcp33(env) && served === "3.3") {
+        const account = args["account"];
+        if (account && typeof account === "object" && !Array.isArray(account) && "account_id" in account) {
+            const accountId = (account as Record<string, unknown>)["account_id"];
+            if (!operatorId || typeof accountId !== "string" || !(await isSeededAccount(env, operatorId, accountId))) {
+                throw new McpToolError("Account not found: the account_id does not resolve on this seller.", {
+                    code: "ACCOUNT_NOT_FOUND",
+                    recovery: "terminal",
+                    field: "/account/account_id",
+                });
+            }
+        }
+    }
+
     const filters = args["filters"] as Record<string, unknown> | undefined;
     const pagination = args["pagination"] as Record<string, unknown> | undefined;
     // adcp#5017: progressive-disclosure field selector. Absent → compact.

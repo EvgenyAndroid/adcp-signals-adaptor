@@ -26,6 +26,16 @@ export interface Env {
   // card, so each flip is its own reviewed PR. See src/constants/specVersion.ts.
   SERVE_ADCP_3_2?: string;
 
+  // AdCP 3.3 serving switch (wrangler.toml [vars], "false" there). ON only
+  // when exactly "true" AND SERVE_ADCP_3_2 is on: the agent then advertises
+  // supported_versions ["3.0","3.1","3.2","3.3"], defaults unpinned callers
+  // to 3.3, serves a major-only request the oldest release (3.0), drops the
+  // compliance_testing scenarios the 3.0 schema lacks from a 3.0-served
+  // get_adcp_capabilities, and answers ACCOUNT_NOT_FOUND to a 3.3-served
+  // get_signals whose account_id does not resolve. Anything else is today's
+  // agent, byte for byte. See src/constants/specVersion.ts.
+  SERVE_ADCP_3_3?: string;
+
   // Optional override for the federated publisher synaptic-audience catalog
   // (src/connectors/synapticLoader.ts). Defaults to
   // https://sell.nofluffadvisory.com/synaptic/catalog when unset.

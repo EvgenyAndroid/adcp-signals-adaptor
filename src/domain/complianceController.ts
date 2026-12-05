@@ -118,7 +118,9 @@
 //     the calling sandbox principal — KV, per the STATE MODEL note above,
 //     under compliance:account:<operatorId>:<account_id>, 30-minute TTL — and
 //     nothing else reads it: it cannot overwrite a real account, and it
-//     changes no response of any other tool. The sandbox:false fixture is a
+//     changes no response of any other tool (with SERVE_ADCP_3_3 on, one
+//     exception: a 3.3-served get_signals resolves an account_id reference
+//     only against these seeds, isSeededAccount). The sandbox:false fixture is a
 //     row of the sandbox caller's own test state, requested on a request that
 //     asserts account.sandbox: true; the live-caller gate still refuses a
 //     live principal before any write. Re-seeds follow the controller doc's
@@ -201,8 +203,9 @@ const taskIndexKey = (operatorId: string) => `compliance:tasks:${operatorId}`;
 // distinction, and the two are different error conditions per the spec's
 // own account-scoping language on get_task_status/list_tasks.
 const taskOwnerKey = (taskId: string) => `compliance:task-owner:${taskId}`;
-// seed_account (AdCP 3.2 only). Written and read by seedAccount alone — see
-// the ADCP 3.2 module note.
+// seed_account (AdCP 3.2 only). Written by seedAccount alone — see the ADCP
+// 3.2 module note — and read by seedAccount and, with SERVE_ADCP_3_3 on, by
+// isSeededAccount (a 3.3-served get_signals account_id lookup).
 const seededAccountKey = (operatorId: string, accountId: string) => `compliance:account:${operatorId}:${accountId}`;
 
 interface ComplianceTask {
@@ -388,6 +391,17 @@ async function seedAccount(
   }
   await env.SIGNALS_CACHE.put(key, serialized, { expirationTtl: SEEDED_ACCOUNT_TTL_SECONDS });
   return { success: true, message: `seeded account ${accountId}` };
+}
+
+/**
+ * AdCP 3.3 (SERVE_ADCP_3_3, a 3.3-served get_signals only): whether
+ * `accountId` is an account this caller seeded with seed_account and that has
+ * not expired. This agent has no account store, so a seeded compliance
+ * fixture is the only account_id that resolves. Read-only.
+ */
+export async function isSeededAccount(env: Env, operatorId: string, accountId: string): Promise<boolean> {
+  if (accountId.length === 0 || new TextEncoder().encode(accountId).length > MAX_ACCOUNT_ID_BYTES) return false;
+  return (await env.SIGNALS_CACHE.get(seededAccountKey(operatorId, accountId))) !== null;
 }
 
 async function forceGetSignalsArm(

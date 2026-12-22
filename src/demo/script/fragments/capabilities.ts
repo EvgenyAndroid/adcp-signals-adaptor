@@ -312,7 +312,7 @@ function buildExampleCurl(tool) {
   // pass so operators can replay a real request.
   const exampleArgs = {
     get_adcp_capabilities: {},
-    get_signals: { signal_spec: "affluent streamers 25-44", deliver_to: { deployments: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"] }, max_results: 5 },
+    get_signals: { signal_spec: "affluent streamers 25-44", destinations: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"], max_results: 5 },
     activate_signal: { signal_agent_segment_id: "sig_auto_in_market_new_suv", deliver_to: { deployments: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"] } },
     get_operation_status: { task_id: "op_1700000000000_abcdef" },
     get_similar_signals: { signal_agent_segment_id: "sig_auto_in_market_new_suv", top_k: 5, deliver_to: { deployments: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"] } },

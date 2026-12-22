@@ -63,8 +63,9 @@ function renderDevkitCode() {
       "});\\n" +
       "\\n" +
       "const res = await client.getSignals({\\n" +
-      "  brief: \\"affluent families 35-44 interested in luxury travel\\",\\n" +
-      "  deliver_to: { deployments: [{ type: \\"platform\\", platform: \\"mock_dsp\\" }], countries: [\\"US\\"] },\\n" +
+      "  signal_spec: \\"affluent families 35-44 interested in luxury travel\\",\\n" +
+      "  destinations: [{ type: \\"platform\\", platform: \\"mock_dsp\\" }],\\n" +
+      "  countries: [\\"US\\"],\\n" +
       "  max_results: 10,\\n" +
       "});\\n" +
       "console.log(res.signals.length, \\"matches\\");\\n" +
@@ -81,15 +82,16 @@ function renderDevkitCode() {
       "        \\"params\\": {\\n" +
       "            \\"name\\": \\"get_signals\\",\\n" +
       "            \\"arguments\\": {\\n" +
-      "                \\"brief\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
-      "                \\"deliver_to\\": {\\"deployments\\": [{\\"type\\": \\"platform\\", \\"platform\\": \\"mock_dsp\\"}], \\"countries\\": [\\"US\\"]},\\n" +
+      "                \\"signal_spec\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
+      "                \\"destinations\\": [{\\"type\\": \\"platform\\", \\"platform\\": \\"mock_dsp\\"}],\\n" +
+      "                \\"countries\\": [\\"US\\"],\\n" +
       "                \\"max_results\\": 10,\\n" +
       "            },\\n" +
       "        },\\n" +
       "    },\\n" +
       "    timeout=30,\\n" +
       ")\\n" +
-      "print(resp.json()[\\"result\\"][\\"structuredContent\\"][\\"count\\"])",
+      "print(len(resp.json()[\\"result\\"][\\"structuredContent\\"][\\"signals\\"]))",
     go:
       "package main\\n" +
       "\\n" +
@@ -107,8 +109,9 @@ function renderDevkitCode() {
       "        \\"params\\": map[string]any{\\n" +
       "            \\"name\\": \\"get_signals\\",\\n" +
       "            \\"arguments\\": map[string]any{\\n" +
-      "                \\"brief\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
-      "                \\"deliver_to\\": map[string]any{\\"deployments\\": []any{map[string]any{\\"type\\": \\"platform\\", \\"platform\\": \\"mock_dsp\\"}}, \\"countries\\": []string{\\"US\\"}},\\n" +
+      "                \\"signal_spec\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
+      "                \\"destinations\\": []any{map[string]any{\\"type\\": \\"platform\\", \\"platform\\": \\"mock_dsp\\"}},\\n" +
+      "                \\"countries\\": []string{\\"US\\"},\\n" +
       "                \\"max_results\\": 10,\\n" +
       "            },\\n" +
       "        },\\n" +
@@ -132,8 +135,9 @@ function renderDevkitCode() {
       "    \\"params\\": {\\n" +
       "      \\"name\\": \\"get_signals\\",\\n" +
       "      \\"arguments\\": {\\n" +
-      "        \\"brief\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
-      "        \\"deliver_to\\": {\\"deployments\\":[{\\"type\\":\\"platform\\",\\"platform\\":\\"mock_dsp\\"}],\\"countries\\":[\\"US\\"]},\\n" +
+      "        \\"signal_spec\\": \\"affluent families 35-44 interested in luxury travel\\",\\n" +
+      "        \\"destinations\\": [{\\"type\\":\\"platform\\",\\"platform\\":\\"mock_dsp\\"}],\\n" +
+      "        \\"countries\\": [\\"US\\"],\\n" +
       "        \\"max_results\\": 10\\n" +
       "      }\\n" +
       "    }\\n" +

@@ -10,7 +10,8 @@
 //   3. a 3.0-served get_adcp_capabilities validates against the 3.0 schema;
 //   4. a 3.3-served get_signals with an account_id that does not resolve is
 //      ACCOUNT_NOT_FOUND; seeded fixtures and natural keys still resolve;
-//   5. every reply carries status, and message stays within 2,000 characters.
+//   5. every reply carries status, and message stays within 2,000 characters;
+//   6. get_adcp_capabilities refuses a pin it cannot serve, like every other tool.
 
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -31,6 +32,7 @@ import { handleMcpRequest } from "../src/mcp/server";
 import worker from "../src/index";
 import { createLogger } from "../src/utils/logger";
 import type { Env } from "../src/types/env";
+import { expectMatchesOutputSchema } from "./outputSchemaConformance";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KEY = "demo-key-v33-test";
@@ -91,8 +93,9 @@ type Sc = {
   status?: string;
   message?: string;
   adcp_version?: string;
-  adcp_error?: { code?: string; message?: string; recovery?: string; field?: string };
+  adcp_error?: { code?: string; message?: string; recovery?: string; field?: string; details?: { supported_versions?: string[] } };
   adcp?: { supported_versions?: string[] };
+  context?: unknown;
   compliance_testing?: { scenarios?: string[] };
   [k: string]: unknown;
 };
@@ -383,5 +386,61 @@ describe("5. every reply served at 3.3 carries status; message is within 2,000 c
       expect(typeof sc.status, `${name} ${JSON.stringify(args).slice(0, 80)}`).toBe("string");
       if (sc.message !== undefined) expect(String(sc.message).length).toBeLessThanOrEqual(2000);
     }
+  });
+});
+
+// ── 6. capabilities refuses a pin it cannot serve ───────────────────────────
+// versioning.mdx (3.3): "The rule covers get_adcp_capabilities like every other
+// response. A capabilities request that pins a release resolves to a served
+// release or to VERSION_UNSUPPORTED". Before 3.3 the call was never refused.
+
+describe("6. get_adcp_capabilities and a pin this agent cannot serve", () => {
+  const UNSERVED: Array<Record<string, unknown>> = [
+    { adcp_version: "4.0" },
+    { adcp_version: "2.5" },
+    { adcp_version: "4.0-beta.0" },
+    { adcp_version: "3.3-rc.3" },
+    { adcp_version: "3.1.20" },
+    { adcp_major_version: 4 },
+    { adcp_major_version: 2, adcp_version: "" },
+    { adcp_version: "3.3", adcp_major_version: 4 },
+  ];
+
+  it.each(UNSERVED)("ON: %j is VERSION_UNSUPPORTED with the releases to retry at, as on get_signals", async (pin) => {
+    const { env } = makeEnv(ON);
+    const context = { correlation_id: "c33" };
+    // Public tool: the same answer with and without a key.
+    for (const bearer of [KEY, null]) {
+      const { isError, sc } = await tool(env, "get_adcp_capabilities", { ...pin, context }, bearer);
+      expect(isError).toBe(true);
+      expect(sc.status).toBe("failed");
+      expect(sc.adcp_error?.code).toBe("VERSION_UNSUPPORTED");
+      expect(sc.adcp_error?.recovery).toBe("correctable");
+      expect(sc.adcp_error?.details?.supported_versions).toEqual(["3.0", "3.1", "3.2", "3.3"]);
+      expect(sc.context).toEqual(context);
+      expect(sc.adcp).toBeUndefined();
+      expectMatchesOutputSchema("get_adcp_capabilities", sc);
+    }
+    expect((await tool(env, "get_signals", { signal_spec: "x", ...pin })).sc.adcp_error?.code).toBe("VERSION_UNSUPPORTED");
+  });
+
+  it("ON: the refusal says how to recover, and both ways it names work", async () => {
+    const { env } = makeEnv(ON);
+    const refused = (await tool(env, "get_adcp_capabilities", { adcp_version: "4.0" })).sc.adcp_error;
+    expect(refused?.message).toContain("without a version pin");
+    const unpinned = await tool(env, "get_adcp_capabilities", {});
+    expect(unpinned.isError).toBe(false);
+    expect(unpinned.sc.adcp?.supported_versions).toEqual(refused?.details?.supported_versions);
+    for (const v of refused?.details?.supported_versions ?? []) {
+      expect((await tool(env, "get_adcp_capabilities", { adcp_version: v })).sc.adcp_version).toBe(v);
+    }
+    // A later 3.x release still downshifts; it is not a refusal.
+    expect((await tool(env, "get_adcp_capabilities", { adcp_version: "3.4" })).sc.adcp_version).toBe("3.3");
+  });
+
+  it.each(UNSERVED)("OFF: %j still answers, at 3.2 (before 3.3 the call is never refused)", async (pin) => {
+    const { isError, sc } = await tool(makeEnv(OFF).env, "get_adcp_capabilities", { ...pin });
+    expect(isError).toBe(false);
+    expect(sc.adcp_version).toBe("3.2");
   });
 });

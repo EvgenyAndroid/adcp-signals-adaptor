@@ -50,6 +50,7 @@ A production-structured, AdCP 3.1-compliant Signals Provider built on Cloudflare
 | 3.2 UI labels | 2026-10-16 | The three static strings the switch left naming 3.1 GA now follow `SERVE_ADCP_3_2` (`servedReleaseLine`). With it on, the demo sidebar reads Version `3.2 GA` and a separate Schemas row `3.1.20` for the vendored corpus (one combined label would read `3.2 GA · 3.1.20`, and it wraps in the sidebar), its Conformance key names the recorded run's line (`Conformance 3.1.24`, so 55 / 55 does not read as a 3.2 result), the endpoints panel says "AdCP 3.2 GA capabilities handshake", and `/privacy` says "3.2 GA". Flag OFF is unchanged byte for byte: the demo snapshot is not regenerated, and `tests/demo-labels-3-2.test.ts` pins `"false"` = unset and flag ON = flag OFF plus exactly these edits (three on the demo page, one on `/privacy`). |
 | AdCP 3.3 (switch, off) | 2026-12-04 | **The agent can serve AdCP 3.3 behind `SERVE_ADCP_3_3`, which is `"false"` in `wrangler.toml`** and is ON only for the exact string `"true"` with `SERVE_ADCP_3_2` on. OFF is today's 3.2 agent byte for byte: `tests/flag-off-golden.test.ts` pins the corpus with 3.2 on against `__snapshots__/flag-32-on-golden.json`, written on 3fc3230 before any 3.3 change, with the switch unset, `"false"` and `"TRUE"`. ON: `supported_versions` gains `"3.3"` and unpinned callers are served 3.3 (echo, `serverInfo.version`, `/health`, `X-AdCP-Version` and the labels that follow the default release); a major-only request (`adcp_major_version`, no `adcp_version`) is served the oldest release, 3.0 (DR-0034); a 3.0-served `get_adcp_capabilities` omits `compliance_testing`, whose 3.0 enum has none of the signals controller scenarios, so the response validates under 3.0 (3.0 stays advertised); a 3.3-served `get_signals` whose `account.account_id` is not a fixture the caller seeded with `seed_account` is `ACCOUNT_NOT_FOUND` (natural-key references keep today's answer, which 3.3 allows a seller without `sync_accounts`). Every reply already carried `status`, and no task-level `message` can exceed 2,000 characters. The same golden diffs ON against OFF on an allowlist. Switching it on is its own reviewed PR. |
 | AdCP 3.3 (switch on) | 2026-12-05 | **`SERVE_ADCP_3_3` is `"true"` in `wrangler.toml`.** The agent advertises `"3.3"` and serves it to unpinned callers, so hosted grading moves to the 3.3 bundle. Switched on after the sales agent's first hosted 3.3 grade (13:40 UTC on December 5) and after the grader added 3.3 to its badge lines. Pinned callers at 3.0, 3.1 and 3.2 are served as before. Rollback is this line back to `"false"`. |
+| version refusals and `get_signals` | 2026-12-22 | **`get_adcp_capabilities` refuses a version it cannot serve.** 3.3's versioning.mdx says the rule "covers `get_adcp_capabilities` like every other response"; the agent still had its older exception and answered a 4.0, 2.5 or `3.3-rc.3` pin at 3.3. It now returns `VERSION_UNSUPPORTED` with `supported_versions`, as every other tool does, and the message says to call again without a pin. With `SERVE_ADCP_3_3` off the exception stands. **The `get_signals` definition no longer requires `deliver_to`**, a field in no 3.x release that the handler never read, or `signal_spec`, which a `signal_refs` lookup omits and wholesale mode must not carry. A caller that still sends `deliver_to` gets the same answer as before. The demo page's `get_signals` examples use the current fields. |
 
 ---
 
@@ -60,8 +61,8 @@ Implements AdCP Signals Activation Protocol 3.2, served by default, and 3.1 GA a
 | Tool | Status | Notes |
 |---|---|---|
 | `get_adcp_capabilities` | ✅ | `adcp.major_versions: [3]` + `adcp.supported_versions: ["3.0", "3.1"]` (plus `"3.2"` when `SERVE_ADCP_3_2` is on, and `"3.3"` when `SERVE_ADCP_3_3` is too) + `supported_protocols: ["signals"]` + UCP block under `ext.ucp` + `adcp.idempotency.{supported, replay_ttl_seconds}` + `governance.mode` (advisory/audit/enforce). Accepts `protocols` filter param. |
-| `get_signals` | ✅ | `signal_spec` + `deliver_to` (required) + relevance ranking + `x_dts` (with v3.0.1 `policy_attestations[]`) + `x_ucp` on every signal |
-| `activate_signal` | ✅ | `deliver_to` required. Async — returns `task_id + pending` immediately |
+| `get_signals` | ✅ | `signal_spec`, `signal_refs` or `discovery_mode: "wholesale"` + relevance ranking + `x_dts` (with v3.0.1 `policy_attestations[]`) + `x_ucp` on every signal |
+| `activate_signal` | ✅ | `destinations[]` (or the older `deliver_to`). Async — returns `task_id + pending` immediately |
 | `get_operation_status` | ✅ | `destinations` field. Alias `get_signal_status` kept. |
 | `get_task_status` | ✅ | Canonical 3.x task-status tool since #319 (was an alias of `get_operation_status`) |
 | `list_tasks` | ✅ | Async tasks for the calling operator (3.x namespace alias of the legacy tasks/list surface), #318 |
@@ -177,7 +178,7 @@ Detailed protocol-level changes are in [docs/PROTOCOL_CHANGELOG.md](docs/PROTOCO
 
 **`signal_spec` not `brief`** — canonical AdCP spec parameter name. `brief` accepted as alias.
 
-**`deliver_to` required** — spec-compliant object with `deployments[]` and `countries[]` on both `get_signals` and `activate_signal`.
+**`destinations[]`, not `deliver_to`** — `activate_signal` takes the spec's `destinations[]` and still reads the older `deliver_to.deployments`. `get_signals` takes neither: where a signal is delivered is chosen on activation.
 
 **Relevance ranking** — when `signal_spec` is present, fetches up to 200 signals, scores by keyword overlap (name +4, description +2, category hint +3, derived/dynamic bonus), sorts before applying `max_results`.
 
@@ -527,8 +528,9 @@ Storage (Cloudflare D1 + KV)
 
 | Parameter | Required | Notes |
 |---|---|---|
-| `signal_spec` | Yes* | Natural language brief. `brief` alias accepted. |
-| `deliver_to` | Yes | `{ deployments: [...], countries: ["US"] }` |
+| `signal_spec` | One of these three | Natural language brief. `brief` alias accepted. |
+| `signal_refs` | One of these three | Exact lookup by signal reference. |
+| `discovery_mode: "wholesale"` | One of these three | The whole catalog, paginated. |
 | `max_results` | No | Default 20, max 100. `limit` alias accepted. |
 | `filters` | No | `{ category_type, generation_mode, taxonomy_id, query }` |
 
@@ -553,7 +555,7 @@ Storage (Cloudflare D1 + KV)
 | Parameter | Required | Notes |
 |---|---|---|
 | `signal_agent_segment_id` | Yes | Also accepts `signal_id`. |
-| `deliver_to` | Yes | `{ deployments, countries }` |
+| `destinations` | Yes | `[{ type: "platform", platform: "mock_dsp" }]`. The older `deliver_to: { deployments, countries }` is still read. |
 | `webhook_url` | No | POST callback on completion. Signed under the AdCP RFC 9421 webhook profile when `WEBHOOK_SIGNING_PRIVATE_JWK` is provisioned — see [Webhook signatures](#webhook-signatures). |
 
 ### `get_concept` / `search_concepts`

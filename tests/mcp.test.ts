@@ -88,13 +88,17 @@ describe("MCP tool definitions", () => {
     expect(tool.inputSchema.required).not.toContain("deployments");
   });
 
-  it("get_signals uses canonical spec param names (signal_spec, deliver_to, max_results)", () => {
+  it("get_signals uses canonical spec param names and requires none of them", () => {
     const tool = getToolByName("get_signals")!;
     expect(tool.inputSchema.properties).toHaveProperty("signal_spec");
-    expect(tool.inputSchema.properties).toHaveProperty("deliver_to");
+    expect(tool.inputSchema.properties).toHaveProperty("signal_refs");
     expect(tool.inputSchema.properties).toHaveProperty("max_results");
-    expect(tool.inputSchema.required).toContain("signal_spec");
-    expect(tool.inputSchema.required).toContain("deliver_to");
+    // deliver_to is in no release served (3.0 to 3.3) and callGetSignals never
+    // read it. signal_spec is one of three ways to ask: signal_refs and
+    // wholesale mode go without it, and wholesale mode MUST NOT carry it.
+    expect(tool.inputSchema.properties).not.toHaveProperty("deliver_to");
+    expect(tool.description).not.toContain("deliver_to");
+    expect(tool.inputSchema.required ?? []).toEqual([]);
   });
 
   it("activate_signal supports webhook_url parameter", () => {

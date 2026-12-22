@@ -627,6 +627,12 @@ const ON_33_RULES: Array<{ why: string; test: (entry: string, path: string, on: 
     test: (_e, p, on) => /adcp_error\.message$/.test(p) && at(on, p.replace(/message$/, "code")) === "VERSION_UNSUPPORTED",
   },
   {
+    // versioning.mdx (3.3): "The rule covers get_adcp_capabilities like every
+    // other response." At 3.2 the call answers a pin it cannot serve.
+    why: "get_adcp_capabilities refuses a pin it cannot serve",
+    test: (e, p, on) => e.startsWith("caps @") && p.startsWith("body.result.") && isRefused(on),
+  },
+  {
     why: "initialize serverInfo.version",
     test: (e, p) => e === "initialize" && p === "body.result.serverInfo.version",
   },

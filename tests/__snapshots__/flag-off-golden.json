@@ -238,7 +238,7 @@
           },
           {
             "name": "get_signals",
-            "description": "Discover and propose audience signals from this AdCP provider. Pass a natural language signal_spec to get AI-generated custom segment proposals alongside catalog signals. Proposals have signal_type='custom' and is_live=false — activate them to create and deploy. deliver_to is required: specifies target deployments and countries.",
+            "description": "Discover and propose audience signals from this AdCP provider. Pass a natural language signal_spec to get AI-generated custom segment proposals alongside catalog signals. Proposals have signal_type='custom' and is_live=false — activate them to create and deploy. Send signal_spec, or signal_refs to look up exact signals, or discovery_mode 'wholesale' for the whole catalog. Where a signal is delivered is chosen in activate_signal.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -305,54 +305,6 @@
                       }
                     ]
                   }
-                },
-                "deliver_to": {
-                  "type": "object",
-                  "description": "Required. Specifies where signals should be delivered.",
-                  "properties": {
-                    "deployments": {
-                      "type": "array",
-                      "description": "Target deployment platforms.",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "platform",
-                              "agent"
-                            ]
-                          },
-                          "platform": {
-                            "type": "string",
-                            "enum": [
-                              "mock_dsp",
-                              "mock_cleanroom",
-                              "mock_cdp",
-                              "mock_measurement"
-                            ]
-                          },
-                          "account_id": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ]
-                      }
-                    },
-                    "countries": {
-                      "type": "array",
-                      "description": "ISO country codes. Example: ['US']",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "deployments",
-                    "countries"
-                  ]
                 },
                 "filters": {
                   "type": "object",
@@ -426,17 +378,13 @@
                 },
                 "if_wholesale_feed_version": {
                   "type": "string",
-                  "description": "AdCP 3.1 wholesale feed mirroring. Echo the wholesale_feed_version token from a prior response for ETag-style conditional fetch: if the catalog is unchanged the response is { unchanged: true, signals: [] } instead of the full payload."
+                  "description": "AdCP 3.1 wholesale feed mirroring. Echo the wholesale_feed_version token from a prior response for ETag-style conditional fetch: if the catalog is unchanged the response is { unchanged: true } with no signals key instead of the full payload."
                 },
                 "if_pricing_version": {
                   "type": "string",
                   "description": "AdCP 3.1 wholesale pricing-layer probe. Only valid alongside if_wholesale_feed_version. This agent does not separate a pricing layer — the wholesale_feed_version token covers both — so a standalone if_pricing_version is rejected with INVALID_REQUEST."
                 }
-              },
-              "required": [
-                "signal_spec",
-                "deliver_to"
-              ]
+              }
             },
             "outputSchema": {
               "type": "object",

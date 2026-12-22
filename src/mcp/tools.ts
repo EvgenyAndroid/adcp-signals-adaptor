@@ -7,8 +7,8 @@
 // shaped get_task_status tool, distinct from the legacy get_operation_status
 // alias it previously pointed at).
 // Parameter names match the canonical AdCP spec:
-//   get_signals:    signal_spec (brief), deliver_to (required), max_results, filters, pagination
-//   activate_signal: signal_agent_segment_id, deliver_to (required), webhook_url
+//   get_signals:    signal_spec (brief) or signal_refs, max_results, filters, pagination
+//   activate_signal: signal_agent_segment_id, destinations (or legacy deliver_to), webhook_url
 //
 // @adcp/client SDK reference:
 //   SIGNALS_TOOLS = ['get_signals', 'activate_signal']
@@ -181,7 +181,8 @@ export const ADCP_TOOLS: McpToolDefinition[] = [
             "Pass a natural language signal_spec to get AI-generated custom segment proposals " +
             "alongside catalog signals. Proposals have signal_type='custom' and is_live=false — " +
             "activate them to create and deploy. " +
-            "deliver_to is required: specifies target deployments and countries.",
+            "Send signal_spec, or signal_refs to look up exact signals, or discovery_mode 'wholesale' for the whole catalog. " +
+            "Where a signal is delivered is chosen in activate_signal.",
         inputSchema: {
             type: "object",
             properties: {
@@ -244,34 +245,6 @@ export const ADCP_TOOLS: McpToolDefinition[] = [
                         ],
                     },
                 },
-                deliver_to: {
-                    type: "object",
-                    description: "Required. Specifies where signals should be delivered.",
-                    properties: {
-                        deployments: {
-                            type: "array",
-                            description: "Target deployment platforms.",
-                            items: {
-                                type: "object",
-                                properties: {
-                                    type: { type: "string", enum: ["platform", "agent"] },
-                                    platform: {
-                                        type: "string",
-                                        enum: ["mock_dsp", "mock_cleanroom", "mock_cdp", "mock_measurement"],
-                                    },
-                                    account_id: { type: "string" },
-                                },
-                                required: ["type"],
-                            },
-                        },
-                        countries: {
-                            type: "array",
-                            description: "ISO country codes. Example: ['US']",
-                            items: { type: "string" },
-                        },
-                    },
-                    required: ["deployments", "countries"],
-                },
                 filters: {
                     type: "object",
                     description: "Optional structured filters.",
@@ -326,7 +299,7 @@ export const ADCP_TOOLS: McpToolDefinition[] = [
                     description:
                         "AdCP 3.1 wholesale feed mirroring. Echo the wholesale_feed_version " +
                         "token from a prior response for ETag-style conditional fetch: if the " +
-                        "catalog is unchanged the response is { unchanged: true, signals: [] } " +
+                        "catalog is unchanged the response is { unchanged: true } with no signals key " +
                         "instead of the full payload.",
                 },
                 if_pricing_version: {
@@ -338,7 +311,6 @@ export const ADCP_TOOLS: McpToolDefinition[] = [
                         "if_pricing_version is rejected with INVALID_REQUEST.",
                 },
             },
-            required: ["signal_spec", "deliver_to"],
         },
         // Three success arms (src/mcp/server.ts callGetSignals), each plus the
         // envelope's status/adcp_version: a search result, the 3.1

@@ -2,7 +2,7 @@
 
 exports[`handleDemo byte-equivalence > matches the committed golden hash (LF-normalized SHA-256 of body) 1`] = `
 {
-  "hash": "9010695c9216e8b5c13c97cf98475130bbbe3d1d8fbedc4997b9d39f409556a6",
-  "length": 1219125,
+  "hash": "df7d8e3615ae6c572f2afb2dba3840444a2a1331b4220fda0d32f5c6bf5ac84d",
+  "length": 1219124,
 }
 `;

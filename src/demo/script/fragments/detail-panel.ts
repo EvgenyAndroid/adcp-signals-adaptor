@@ -535,7 +535,7 @@ function openMcpInspector(sig) {
       name: "get_signals",
       arguments: {
         signal_ids: [sid],
-        deliver_to: { deployments: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"] },
+        destinations: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"],
         max_results: 1,
       },
     },

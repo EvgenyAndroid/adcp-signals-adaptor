@@ -246,7 +246,7 @@ async function runSimilarCheck() {
         jsonrpc: "2.0", id: rpcId++, method: "tools/call",
         params: { name: "get_signals", arguments: {
           signal_spec: brief,
-          deliver_to: { deployments: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"] },
+          destinations: [{ type: "platform", platform: "mock_dsp" }], countries: ["US"],
           max_results: 5,
         } },
       }),

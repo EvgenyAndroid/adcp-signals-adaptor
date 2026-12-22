@@ -654,7 +654,8 @@ const SUPPORTED_RELEASE_VERSIONS: ReadonlyArray<string> = supportedReleaseVersio
  * regardless of the declared version, because that's the discovery
  * surface the recovery loop depends on. If we erred on
  * capabilities-with-unsupported-version too, the buyer couldn't
- * self-heal — they'd get an error with no path forward.
+ * self-heal — they'd get an error with no path forward. (Before 3.3 only:
+ * see resolveServedVersion.)
  *
  * Omitted version: per spec, *"the seller assumes its highest
  * supported version"* — also valid. Only an EXPLICIT, OUT-OF-RANGE
@@ -739,9 +740,12 @@ const ADCP_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)(-[a-zA-Z0-9](?:[a-zA-Z
  * echoes the resolved release when there is one, else the default.
  *
  * SERVE_ADCP_3_3 ON (with 3.2 on): the same rules with 3.3 supported and the
- * default, except that a major-only request (adcp_major_version, no
+ * default, with two differences. A major-only request (adcp_major_version, no
  * adcp_version) is served the oldest supported release, 3.0 (3.3,
- * DR-0034). A request carrying neither field still gets the default.
+ * DR-0034); a request carrying neither field still gets the default. And the
+ * carve-out ends: 3.3's versioning.mdx says the rule "covers
+ * get_adcp_capabilities like every other response", so an unsupported pin is
+ * refused there too, and the buyer recovers by calling it without a pin.
  */
 function resolveServedVersion(env: Env, toolName: string, args: Record<string, unknown>): string {
     if (!servesAdcp32(env)) {
@@ -751,9 +755,10 @@ function resolveServedVersion(env: Env, toolName: string, args: Record<string, u
     const supported = supportedReleaseVersions(env);
     const outcome = resolvePin(args, supported, defaultServedVersion(env), servesAdcp33(env));
     if (typeof outcome === "string") return outcome;
-    if (toolName === "get_adcp_capabilities") return defaultServedVersion(env);
+    const at33 = servesAdcp33(env);
+    if (toolName === "get_adcp_capabilities" && !at33) return defaultServedVersion(env);
     throw new McpToolError(
-        `${outcome.refused} This seller supports releases ${supported.join(", ")} (major versions [${SUPPORTED_MAJOR_VERSIONS.join(", ")}]). Call get_adcp_capabilities to discover supported versions, then retry with a supported adcp_version.`,
+        `${outcome.refused} This seller supports releases ${supported.join(", ")} (major versions [${SUPPORTED_MAJOR_VERSIONS.join(", ")}]). Call get_adcp_capabilities ${at33 ? "without a version pin " : ""}to discover supported versions, then retry with a supported adcp_version.`,
         { code: "VERSION_UNSUPPORTED", recovery: "correctable", supported_major_versions: [...SUPPORTED_MAJOR_VERSIONS], supported_versions: [...supported], supported_majors: [...SUPPORTED_MAJOR_VERSIONS] },
     );
 }

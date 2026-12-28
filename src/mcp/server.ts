@@ -45,7 +45,7 @@ import { requestId } from "../utils/ids";
 import { findSignalById, searchSignals } from "../storage/signalRepo";
 import { createEmbeddingEngine } from "../ucp/embeddingEngine";
 import { cosineSimilarity } from "../domain/semanticResolver";
-import { toSignalSummary, toSignalSummaries } from "../mappers/signalMapper";
+import { toSignalSummary, toSignalSummaries, withSignalRef } from "../mappers/signalMapper";
 import { getProposal } from "../storage/proposalCache";
 import { getAllSignalsForCatalog, getWholesaleFeedVersion } from "../domain/signalService";
 import { handleNLQuery } from "../domain/nlQueryHandler";
@@ -1448,7 +1448,10 @@ async function callGetSignals(
     // offset/hasMore). Result is a payload that is structurally
     // schema-clean.
     const cleanResponse: Record<string, unknown> = {
-        signals: result.signals,
+        // signal_ref (AdCP 3.1+) rides beside the deprecated signal_id on
+        // every release that defines it. A response served at 3.0 keeps the
+        // 3.0 row: that schema has no signal_ref.
+        signals: served === "3.0" ? result.signals : result.signals.map(withSignalRef),
         pagination: paginationBlock,
         // AdCP 3.1 added `cache_scope` as required on every get_signals
         // response. Spec: "When the request did NOT include `account`, the

@@ -448,6 +448,28 @@ export function toSignalSummary(signal: CanonicalSignal, fields?: string[]): Sig
   };
 }
 
+/**
+ * AdCP 3.1+ canonical identity: `signal_ref` beside the deprecated
+ * `signal_id` on a get_signals row. 3.1 through 4.0.0-beta.1 allow both
+ * together (signals/get-signals-response.json: items anyOf [signal_ref],
+ * [signal_id]). Our signals are source-native and not published in
+ * adagents.json signals[], so the scope is 'signal_source'
+ * (core/signal-ref.json). Derived from the row's own signal_id so the two
+ * identities always name the same source and id; a row without a signal_id
+ * is returned unchanged.
+ */
+export function withSignalRef<T extends { signal_id?: { agent_url: string; id: string } }>(row: T): T {
+  if (!row.signal_id) return row;
+  return {
+    ...row,
+    signal_ref: {
+      scope: "signal_source" as const,
+      signal_source_url: row.signal_id.agent_url,
+      signal_id: row.signal_id.id,
+    },
+  };
+}
+
 export function toSignalSummaries(signals: CanonicalSignal[], fields?: string[]): SignalSummary[] {
   return signals.map((s) => toSignalSummary(s, fields));
 }

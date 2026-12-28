@@ -1,6 +1,7 @@
 // src/mappers/signalMapper.ts
 import { toUcpHybridPayload } from "../ucp/ucpMapper";
 import { buildCrossTaxonomy } from "./crossTaxonomy";
+import { CANONICAL_ORIGIN } from "../constants/origin";
 import {
   deriveSeasonality,
   deriveDecayHalfLifeDays,
@@ -454,17 +455,21 @@ export function toSignalSummary(signal: CanonicalSignal, fields?: string[]): Sig
  * together (signals/get-signals-response.json: items anyOf [signal_ref],
  * [signal_id]). Our signals are source-native and not published in
  * adagents.json signals[], so the scope is 'signal_source'
- * (core/signal-ref.json). Derived from the row's own signal_id so the two
- * identities always name the same source and id; a row without a signal_id
- * is returned unchanged.
+ * (core/signal-ref.json). The id is the row's own signal_id.id, so the two
+ * identities always name the same signal. signal_source_url is the "URL of
+ * the signal source that issues this source-native signal": the agent's
+ * canonical public origin (CANONICAL_ORIGIN), the one the registry card and
+ * the discovery documents use. The deprecated signal_id.agent_url is left
+ * as it has always been served. A row without a signal_id is returned
+ * unchanged.
  */
-export function withSignalRef<T extends { signal_id?: { agent_url: string; id: string } }>(row: T): T {
+export function withSignalRef<T extends { signal_id?: { id: string } }>(row: T): T {
   if (!row.signal_id) return row;
   return {
     ...row,
     signal_ref: {
       scope: "signal_source" as const,
-      signal_source_url: row.signal_id.agent_url,
+      signal_source_url: CANONICAL_ORIGIN,
       signal_id: row.signal_id.id,
     },
   };

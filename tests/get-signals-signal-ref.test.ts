@@ -11,6 +11,11 @@
 // {scope, signal_source_url, signal_id} and forbids the legacy keys
 // (agent_url, source, id, data_provider_domain) inside the ref.
 //
+// signal_source_url is the agent's canonical public origin
+// (src/constants/origin.ts), not a copy of signal_id.agent_url: the spec
+// defines it as the "URL of the signal source that issues this
+// source-native signal". signal_id.agent_url is served unchanged.
+//
 // searchSignalsService / findSignalById are mocked so the handler runs
 // without D1/KV; the REAL mapper shapes the rows.
 
@@ -19,6 +24,7 @@ import { Validator } from "@cfworker/json-schema";
 import { expectMatchesOutputSchema } from "./outputSchemaConformance";
 import { core_SignalRef } from "../src/schemas/adcp";
 import { withSignalRef } from "../src/mappers/signalMapper";
+import { CANONICAL_ORIGIN } from "../src/constants/origin";
 import type { CanonicalSignal } from "../src/types/signal";
 
 function fixture(id: string): CanonicalSignal {
@@ -116,7 +122,7 @@ function expectRowsCarryBoth(rows: Row[]) {
     });
     expect(row.signal_ref).toEqual({
       scope: "signal_source",
-      signal_source_url: row.signal_id!.agent_url,
+      signal_source_url: CANONICAL_ORIGIN,
       signal_id: row.signal_agent_segment_id,
     });
     const r = signalRefValidator.validate(row.signal_ref);
@@ -166,6 +172,14 @@ describe("get_signals emits signal_ref beside signal_id", () => {
     expect(again.signals.map((s) => s.signal_agent_segment_id)).toEqual(["sig_beta"]);
   });
 
+  it("signal_source_url is the canonical origin; signal_id.agent_url is unchanged", async () => {
+    const sc = await getSignals(FLAGS_ON, { signal_spec: "anything", adcp_version: "3.3" });
+    for (const row of sc.signals) {
+      expect(row.signal_ref!["signal_source_url"]).toBe("https://adcp.signal-stack.io");
+      expect(row.signal_id!.agent_url).toBe("https://adcp-signals-adaptor.evgeny-193.workers.dev/mcp");
+    }
+  });
+
   it("the other row fields are identical with and without signal_ref", async () => {
     const at30 = await getSignals(FLAGS_ON, { signal_spec: "anything", adcp_version: "3.0" });
     const at33 = await getSignals(FLAGS_ON, { signal_spec: "anything", adcp_version: "3.3" });
@@ -186,6 +200,7 @@ describe("withSignalRef", () => {
       signal_ref: Record<string, unknown>;
     };
     expect(Object.keys(out.signal_ref).sort()).toEqual(["scope", "signal_id", "signal_source_url"]);
+    expect(out.signal_ref).toEqual({ scope: "signal_source", signal_source_url: CANONICAL_ORIGIN, signal_id: "abc" });
     for (const bad of [{ ...out.signal_ref, agent_url: "https://signals.example/mcp" }, { ...out.signal_ref, id: "abc" }]) {
       expect(signalRefValidator.validate(bad).valid).toBe(false);
     }
